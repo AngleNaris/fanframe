@@ -2,7 +2,7 @@
 // Does not test real attachment storage, the Codex loader, or product VIS/FLOW.
 window.runImageVisibilityRegression=async function(){
  const results=[],check=(name,pass,actual)=>results.push({name,pass:!!pass,actual}),cleanup=[],nodes=[];
- const styles=nativeSidebarStyles.filter(s=>/\/(MessageItem|MessageImage)\.module\.css$/.test(s.id)).map(s=>{const el=document.createElement('style');el.dataset.pluginCss=s.id;el.textContent=s.css;document.head.append(el);return el;});
+ const styles=nativeSidebarStyles.filter(s=>/\/(MessageItem|MessageImage)\.module\.css$/.test(s.id)).map(s=>{const el=document.createElement('style'),slash=s.id.indexOf('/',s.id.startsWith('@')?s.id.indexOf('/')+1:0);el.dataset.plugin=s.id.slice(0,slash);el.dataset.path='src/client/'+s.id.slice(slash+1);el.textContent=s.css;document.head.append(el);return el;});
  const cls=(file,key)=>{const s=nativeSidebarStyles.find(s=>s.id.endsWith('/'+file));return s.css.match(new RegExp('\\.([\\w-]+_'+key+')(?![\\w-])'))[1];};
  const codex=document.createElement('style');codex.textContent=`
 .codexMessageImages{display:flex;gap:10px;max-width:100%;padding:8px 0;overflow-x:auto}

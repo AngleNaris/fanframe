@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 const source = fs.readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8');
 function extract(start, end) { assert.equal(source.split(start).length, 2); const at = source.indexOf(start), to = source.indexOf(end, at + start.length); assert.ok(to > at); return source.slice(at, to); }
-const attrs = extract('function ownAttrs(el)', '// A selected, installed CSS Module');
+const attrs = extract('function ownAttrs(el)', '// Resolve a CSS Module from');
 const helper = extract('function railUnpinMenu(menus)', 'function apply(ctx)');
 const sync = extract('function syncUnpinMenus(unpins)', 'function syncControls()');
 const results = [];

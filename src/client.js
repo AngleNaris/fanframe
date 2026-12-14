@@ -115,6 +115,7 @@ window.__ModuleLoader__.load({
       "[data-fan-rail-actions] [data-fan-rail-popup] { left:var(--fan-rail-popup-left) !important; top:var(--fan-rail-popup-top) !important; bottom:auto !important; }",
       "[data-fan-rail-cluster] { display:flex !important; flex-direction:column; align-items:center; justify-content:center; gap:var(--fan-rail-gap) !important; width:var(--fan-rail-width) !important; height:auto !important; min-width:0; margin:0 !important; padding:0 !important; }",
       "[data-fan-rail-button] { position:relative; display:flex !important; align-items:center; justify-content:center; flex-shrink:0; width:36px !important; min-width:36px !important; max-width:36px !important; height:36px !important; min-height:36px !important; padding:0 !important; gap:0 !important; margin-left:auto !important; margin-right:auto !important; font-size:0 !important; white-space:nowrap; }",
+      "[data-fan-rail-button] > [data-fan-rail-trailing] { position:absolute !important; right:5px !important; top:5px !important; margin:0 !important; min-width:0 !important; justify-content:flex-end !important; }",
       "[data-fan-rail-drawer] [data-fan-rail-button] { width:44px !important; min-width:44px !important; max-width:44px !important; height:44px !important; min-height:44px !important; }",
       "[data-fan-rail-drawer] [data-fan-rail-actions] [data-mobile-nav='drawer-actions'] { display:contents !important; }",
       "[data-fan-rail-drawer] [data-fan-rail-actions] [data-mobile-nav='drawer-actions'] > button[data-mobile-nav='session-log'] { display:none !important; }",
@@ -640,7 +641,9 @@ window.__ModuleLoader__.load({
     // 从官方子智能体样式里反解出当前构建的 CSS-module 类名，
     // 避免把 C3WkYW_ 这类构建哈希写死（DSH 一升级哈希就变）。
     function discoverClasses() {
-      var sheet = SUBAGENT_CSS_PLUGIN + '/SubagentHeaderLineage.module.css';
+      // DSH 0.3 moved the catalog adapter from SubagentHeaderLineage.module.css
+      // into SubagentCatalog.module.css; the summary row is secondaryLabel.
+      var sheet = SUBAGENT_CSS_PLUGIN + '/SubagentCatalog.module.css';
       var native = { row: nativeClass(sheet,'row'), label: nativeClass(sheet,'label'),
         content: nativeClass(sheet,'content'), secondary: nativeClass(sheet,'secondaryLabel'), mode: 'native' };
       if (native.row && native.label && native.content && native.secondary) return native;
@@ -710,13 +713,14 @@ window.__ModuleLoader__.load({
         var node = sheet.ownerNode;
         if (!node || owned.has(node)) return;
         var disabled = sheet.disabled, media = sheet.media.mediaText;
-        var plugin = node.getAttribute('data-plugin-css') || '', href = node.getAttribute('href') || '';
+        var plugin = node.getAttribute('data-plugin') || node.getAttribute('data-plugin-css') || '';
+        var path = node.getAttribute('data-path') || '', href = node.getAttribute('href') || '';
         var before = previous && previous[count];
-        if (before && before.sheet === sheet && before.owner === node && before.disabled === disabled && before.media === media && before.plugin === plugin && before.href === href) {
+        if (before && before.sheet === sheet && before.owner === node && before.disabled === disabled && before.media === media && before.plugin === plugin && before.path === path && before.href === href) {
           if (next) next.push(before);
         } else {
           if (!next) next = previous ? previous.slice(0, count) : [];
-          next.push({sheet:sheet,owner:node,disabled:disabled,media:media,plugin:plugin,href:href});
+          next.push({sheet:sheet,owner:node,disabled:disabled,media:media,plugin:plugin,path:path,href:href});
         }
         count++;
       });
@@ -879,9 +883,40 @@ window.__ModuleLoader__.load({
         restore: function () { saved.forEach(function (old,key) { if (el.getAttribute(key) === old.last) { if (old.value === null) el.removeAttribute(key); else el.setAttribute(key,old.value); } }); saved.clear(); }
       };
     }
-    // A selected, installed CSS Module only; never match global dockkit hashes.
+    // Resolve a CSS Module from the current style[data-plugin][data-path] metadata
+    // or the pre-0.2.2 style[data-plugin-css] form; never guess class hashes.
+    function sheetTarget(sheetId) {
+      var start = sheetId.charAt(0) === '@' ? sheetId.indexOf('/') + 1 : 0;
+      var cut = sheetId.indexOf('/', start);
+      return cut < 0 ? null : { plugin: sheetId.slice(0, cut), path: sheetId.slice(cut + 1) };
+    }
+    function sheetPathMatches(path, wanted) {
+      return path === wanted || path.slice(-wanted.length - 1) === '/' + wanted;
+    }
+    function isSheetStyle(node, sheetId) {
+      if (!node || node.nodeType !== 1 || node.tagName !== 'STYLE') return false;
+      if (node.getAttribute('data-plugin-css') === sheetId) return true;
+      var target = sheetTarget(sheetId);
+      return !!target && node.getAttribute('data-plugin') === target.plugin &&
+        sheetPathMatches(node.getAttribute('data-path') || '', target.path);
+    }
+    function nativeStyle(sheetId) {
+      var legacy = document.querySelectorAll('style[data-plugin-css]');
+      for (var i = 0; i < legacy.length; i++) if (legacy[i].getAttribute('data-plugin-css') === sheetId) return legacy[i];
+      var target = sheetTarget(sheetId);
+      if (!target) return null;
+      var escaped = window.CSS && typeof window.CSS.escape === 'function'
+        ? window.CSS.escape(target.plugin) : target.plugin.replace(/["\\]/g, '\\$&');
+      var styles = document.querySelectorAll('style[data-plugin="' + escaped + '"]'), fallback = null;
+      for (var j = 0; j < styles.length; j++) {
+        var path = styles[j].getAttribute('data-path') || '';
+        if (path === target.path) return styles[j];
+        if (!fallback && sheetPathMatches(path, target.path)) fallback = styles[j];
+      }
+      return fallback;
+    }
     function nativeClass(sheetId, local) {
-      var sheet = document.querySelector('style[data-plugin-css="' + sheetId + '"]');
+      var sheet = nativeStyle(sheetId);
       var found = sheet && sheet.textContent.match(new RegExp('\\.([\\w-]+_' + local + ')(?![\\w-])'));
       return found ? found[1] : null;
     }
@@ -1017,11 +1052,10 @@ window.__ModuleLoader__.load({
         var sheet = source.sheet, node = source.owner;
         if (source.disabled) return;
         var id = source.plugin, native = /^@deepseek-ai\/dsh-client-ui(?:-|\/)/.test(id);
-        // Exact installed 0.2.1-rc.3 shell asset (SHA-256 47c890e8b3898eb4
-        // e5a53933bd318e58d4cf168cd7ccef46789d48a070bba591). An arbitrary same-
-        // origin /assets/*.css is not ownership proof and is never enrolled.
+        // The Web shell's base stylesheet is emitted under /assets/index-<hash>.css.
+        // Its name changes with the frontend build, so enroll only that exact shape.
         if (node.tagName === 'LINK') {
-          try { var url = new URL(sheet.href,location.href); if (url.origin === location.origin && url.pathname.endsWith('/assets/index-BNyAYEM7.css')) native = true; } catch (_) {}
+          try { var url = new URL(sheet.href,location.href); if (url.origin === location.origin && /(?:^|\/)assets\/index-[^/]+\.css$/.test(url.pathname)) native = true; } catch (_) {}
         }
         try { sheets.push({rules:sheet.cssRules,native:native,active:mediaActive(sheet.media.mediaText,true)}); } catch (_) { /* Cross-origin sheets stay untouched. */ }
       });
@@ -1433,7 +1467,7 @@ html body { overflow:visible; }
     var proseSemantic = 'strong,b,em,i,mark,del,s,strike,q,blockquote';
     var proseStops = '（(［[【〔〖〘〚｛{〈《「『＜';
     var proseEnds =   '）)］]】〕〗〙〛｝}〉》」』＞';
-    var proseNames = [null, 'fanframe-prose-bracket', 'fanframe-prose-number', null, 'fanframe-prose-soft', 'fanframe-prose-mid'];
+      var proseNames = [null, 'fanframe-prose-bracket', 'fanframe-prose-number', 'fanframe-prose-bright', 'fanframe-prose-soft', 'fanframe-prose-mid'];
     var proseBudget = 16000;
 
     function proseTones(text) {
@@ -1454,7 +1488,7 @@ html body { overflow:visible; }
       var shade = 3;
       for (i = 0; i < n; i++) {
         if (!tone[i]) tone[i] = shade;
-        if (tone[i] !== 1 && tone[i] !== 2 && (proseCjkBreak.test(text[i]) ||
+        if (tone[i] !== 1 && tone[i] !== 2 && (text[i] === '\n' || proseCjkBreak.test(text[i]) ||
             (proseAsciiBreak.test(text[i]) && (i + 1 === n || proseSpace.test(text[i + 1]))))) {
           // Treat successive punctuation marks as one boundary, not a tiny new clause.
           if (!proseAnyBreak.test(text[i + 1] || '')) {
@@ -1488,10 +1522,10 @@ html body { overflow:visible; }
         var base = leaf[1], size = leaf[2], tone = 0, start = 0;
         for (var i = 0; i <= size; i++) {
           var next = i < size ? tones[base + i] : 0;
-          if (next > 3 && !leaf[3]) next = 0;
+          if (next >= 3 && !leaf[3]) next = 0;
           if (next === tone) continue;
           if (proseNames[tone]) {
-            if (++rangeCount > 512) return [];
+            if (++rangeCount > 768) return [];
             if (!buckets[tone]) buckets[tone] = [];
             buckets[tone].push(new StaticRange({startContainer:leaf[0], startOffset:start, endContainer:leaf[0], endOffset:i}));
           }
@@ -1508,15 +1542,20 @@ html body { overflow:visible; }
       var style = document.createElement('style');
       style.dataset.plugin = 'fanframe'; style.setAttribute('data-fan-prose-paint', '');
       function color(name, ink, prefix) { return (prefix || '') + '::highlight(' + name + '){color:' + ink + '}'; }
-      function muted(percent) { return 'color-mix(in srgb,var(--dsw-alias-label-primary,CanvasText) ' + percent + '%,var(--dsw-alias-bg-base,Canvas))'; }
+      // Mirrors FanFrame Paseo's OKLab equal-step three-tier prose tones:
+      // bright / 80% mid / 60% soft in dark, and bright / 76% mid / 60% soft in light.
+      function primary(name, prefix) { return color(name, 'var(--dsw-alias-label-primary,CanvasText)', prefix); }
+      function ink(name, percent, prefix) {
+        return color(name, 'color-mix(in oklab,var(--dsw-alias-label-primary,CanvasText) ' + percent + '%,var(--dsw-alias-bg-base,Canvas))', prefix);
+      }
       var light = 'body:not([data-ds-dark-theme]) ';
+      var lightTier = ':where(body:not([data-ds-dark-theme])) ';
       style.textContent = color(proseNames[1], inkBlueDark) + color(proseNames[2], inkAmberDark) +
+        primary(proseNames[3]) + ink(proseNames[4], 60) + ink(proseNames[5], 80) +
         color(proseNames[1], inkBlueLight, light) + color(proseNames[2], inkAmberLight, light) +
-        color(proseNames[4], muted(72)) + color(proseNames[5], muted(86)) +
-        // Keep the light override at equal specificity so forced colors still wins.
-        color(proseNames[4], muted(67), ':where(body:not([data-ds-dark-theme])) ') +
-        color(proseNames[5], muted(84), ':where(body:not([data-ds-dark-theme])) ') +
-        '@media(forced-colors:active){::highlight(' + proseNames[4] + '),::highlight(' + proseNames[5] + '){color:CanvasText}}';
+        // Keep tier overrides at equal specificity so forced colors still wins.
+        primary(proseNames[3], lightTier) + ink(proseNames[4], 60, lightTier) + ink(proseNames[5], 76, lightTier) +
+        '@media(forced-colors:active){::highlight(' + proseNames[3] + '),::highlight(' + proseNames[4] + '),::highlight(' + proseNames[5] + '){color:CanvasText}}';
       document.head.appendChild(style);
       channels.forEach(function (value, i) { if (value) registry.set(proseNames[i], value); });
       function clear(entry) {
@@ -1627,7 +1666,7 @@ html body { overflow:visible; }
       function nativeSurface(root) {
         // These two exact classes are read from the installed shell's Modal /
         // Tooltip exports, not hash guesses. The engine is pinned to rc.3.
-        if (!root.matches('[role="menu"],[role="listbox"],[role="dialog"],[role="tooltip"],._root_o6lrb_6[role="presentation"],._bubble_44yfq_1') || root.matches('select') || root.closest('.xterm,[data-fan-footer-ghost],[data-fan-footer-panel],[data-fan-default-surface]')) return false;
+        if (!root.matches('[role="menu"],[role="listbox"],[role="dialog"],[role="tooltip"],[role="presentation"]') || root.matches('select') || root.closest('.xterm,[data-fan-footer-ghost],[data-fan-footer-panel],[data-fan-default-surface]')) return false;
         var index = readMotionIndex();
         if (Array.from(root.style).some(function (key) { return /^(?:transition|animation)(?:-|$)/.test(key); })) return false;
         if (root.getAnimations().some(function (a) { return a.constructor.name === 'Animation' && a.effect && a.effect.getKeyframes().some(function (k) { return 'opacity' in k || 'transform' in k; }); })) return false;
@@ -1659,7 +1698,7 @@ html body { overflow:visible; }
         rebuild(); document.head.appendChild(style);
         function changed(records) { if (hasExternalMotionMutation(records, ownedMotionOutput)) schedule(); }
         var observer = new MutationObserver(changed);
-        observer.observe(document.head,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['disabled','href','media','data-plugin-css']});
+        observer.observe(document.head,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['disabled','href','media','data-plugin-css','data-plugin','data-path']});
         var flush = function () { changed(observer.takeRecords()); }; flushMotionRecords = flush;
         return function () { disposed = true; observer.disconnect(); if (flushMotionRecords === flush) flushMotionRecords = null; if (observeMotionMedia === syncMedia) observeMotionMedia = null; if (queueMotionCss === queue) queueMotionCss = null; motionCssIndex = null; cancelAnimationFrame(frame); media.forEach(function (query) { query.removeEventListener('change',schedule); }); media.clear(); style.remove(); motionCache.clear(); };
       }, 'fanframe: default-control-motion');
@@ -1668,7 +1707,7 @@ html body { overflow:visible; }
       // focus rings, handlers or layout changes. Inspect only the pointer's path.
       ctx.effect(function () {
         var media = matchMedia('(prefers-reduced-motion: reduce)'), style = document.createElement('style');
-        style.setAttribute('data-fan-hover-feedback', ''); style.dataset.plugin = 'fanframe'; style.dataset.fanCandidate = '1.11.1'; motionOutputs.add(style);
+        style.setAttribute('data-fan-hover-feedback', ''); style.dataset.plugin = 'fanframe'; style.dataset.fanCandidate = '1.11.3'; motionOutputs.add(style);
         var current = null, records = new Map(), ownedCss = new WeakMap(), ownedTransitions = new Set(), disposed = false, composerClass = null, rebuildFrame = 0;
         function list(text) {
           var out = [], start = 0, depth = 0;
@@ -1803,7 +1842,7 @@ html body { overflow:visible; }
         var head = new MutationObserver(function (changes) {
           if (hasExternalMotionMutation(changes, ownedMotionOutput)) schedule();
         });
-        head.observe(document.head,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['disabled','href','media','data-plugin-css']});
+        head.observe(document.head,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['disabled','href','media','data-plugin-css','data-plugin','data-path']});
         var body = new MutationObserver(function (changes) {
           if (!current) return;
           if (!current.el.isConnected || changes.some(function (r) { return r.type === 'attributes' && (r.target === document.body || r.target === document.documentElement || r.target.contains(current.el) || current.el.contains(r.target)) && !(r.attributeName === 'style' && r.target.style.cssText === ownedCss.get(r.target)); })) leave();
@@ -1842,7 +1881,9 @@ html body { overflow:visible; }
           if (root.matches('[role="tooltip"]') && root.closest('[data-fan-rail-nav],[data-fan-rail-footer]')) return 'rail-tip';
           // Exact owned CSS Modules, never hash guesses or global material/panel
           // wildcards. The catalog's floating OUTER box, not its inner tree.
-          if (ownedClass(root,'@deepseek-ai/dsh-client-ui-subagent/SubagentHeaderLineage.module.css','menu') && root.querySelector(':scope > [role="tree"]')) return 'catalog';
+          if ((ownedClass(root,'@deepseek-ai/dsh-client-ui-subagent/SubagentCatalog.module.css','menu') ||
+            ownedClass(root,'@deepseek-ai/dsh-client-ui-subagent/SubagentHeaderLineage.module.css','menu')) &&
+            root.querySelector('[role="tree"]')) return 'catalog';
           if (root.matches('[role="menu"]')) {
             if (root.parentElement && root.parentElement.closest('['+marker+']')) return null;
             if (ownedClass(root,'@deepseek-ai/dsh-client-ui-sidebar/SidebarRoot.module.css','moreMenu')) return 'sidebar-more';
@@ -1858,7 +1899,7 @@ html body { overflow:visible; }
           if (ownedClass(root,'@deepseek-ai/dsh-client-ui-conversation/ContextMeter.module.css','panel')) return 'context';
           // Common shipped surfaces are motion-only: do not apply the footer's
           // opacity/material overrides or take over custom third-party dialogs.
-          return nativeSurface(root) ? 'native-' + (root.matches('._bubble_44yfq_1') ? 'tooltip' : root.matches('._root_o6lrb_6') ? 'dialog' : root.getAttribute('role')) + ':' + Array.from(root.classList)[0] : null;
+          return nativeSurface(root) ? 'native-' + (root.getAttribute('role') || 'surface') + ':' + Array.from(root.classList)[0] : null;
         }
         function sidebarLayer(root, type) {
           // Native body portals sit below Pocket's drawer. Borrow only its
@@ -1976,7 +2017,7 @@ html body { overflow:visible; }
             a.finished.then(function () { if (state.entry === a) stopEntry(state); }, function () { if (state.entry === a) stopEntry(state); });
           } catch (_) {}
         }
-        var unwatch = watchRoots('[role="dialog"], [role="menu"], [role="listbox"]:not(select), [role="tooltip"], ._root_o6lrb_6[role="presentation"], ._bubble_44yfq_1, [data-dsh-usage-glass="dialog"], [data-cordis-panel], div:has(> [role="tree"])', function (root) {
+        var unwatch = watchRoots('[role="dialog"], [role="menu"], [role="listbox"]:not(select), [role="tooltip"], [role="presentation"]:has(> [role="dialog"]), [data-dsh-usage-glass="dialog"], [data-cordis-panel], div:has(> [role="tree"])', function (root) {
           var type = kind(root); if (!type || root.closest('[' + ghostMarker + ']')) return null;
           var defaultSurface = type.indexOf('native-') === 0, surfaceMarker = defaultSurface ? 'data-fan-default-surface' : marker;
           var oldMarker = root.getAttribute(surfaceMarker), styles = ownStyles(root);
@@ -2277,6 +2318,14 @@ html body { overflow:visible; }
               }); });
             });
             labels.forEach(function (attrs,label) { if (!nextLabels.has(label)) { attrs.restore(); labels.delete(label); } });
+            // DSH 0.3 renders panelTrailing inside panelRow; in wide mode it
+            // reserves 31px and pushes the rail glyph left. Keep it as the
+            // native collapsed rail's top-right corner badge instead.
+            var trailingClass = nativeClass(sidebarSheet,'panelTrailing');
+            if (trailingClass) Array.from(nav.getElementsByClassName(trailingClass)).forEach(function (el) {
+              if (nestedPopup(el) || !el.closest('[data-fan-rail-button]')) return;
+              mark(el,'data-fan-rail-trailing');
+            });
             var workspaceClass = nativeClass(workspaceSheet,'root'), workspaces = new Set();
             if (workspaceClass) Array.from(parts.regionArea.getElementsByClassName(workspaceClass)).forEach(function (el) {
               if (el.closest('[data-slot="sidebar.workspaces"]') === parts.regionArea.querySelector('[data-slot="sidebar.workspaces"]')) { workspaces.add(el); mark(el,'data-fan-rail-workspaces'); }
@@ -2349,30 +2398,40 @@ html body { overflow:visible; }
         var htmlObserver = new MutationObserver(function () { controllers.forEach(function (c) { c.start(); }); });
         htmlObserver.observe(document.documentElement,{attributes:true,attributeFilter:['data-windows-titlebar']});
         var headObserver = new MutationObserver(function (records) {
+          var sheets = [sidebarSheet,frameSheet,workspaceSheet];
+          function styleInSubtree(el) {
+            if (!el || el.nodeType !== 1) return false;
+            if (el.matches && el.matches('style') && sheets.some(function (id) { return isSheetStyle(el,id); })) return true;
+            var styles = el.querySelectorAll ? el.querySelectorAll('style') : [];
+            for (var i = 0; i < styles.length; i++) if (sheets.some(function (id) { return isSheetStyle(styles[i],id); })) return true;
+            return false;
+          }
           var relevant = records.some(function (r) {
             var node = r.target.nodeType === 1 ? r.target : r.target.parentElement;
-            var sheets = [sidebarSheet,frameSheet,workspaceSheet];
-            if (r.type === 'attributes' && sheets.includes(r.oldValue)) return true;
-            var style = node && node.closest && node.closest('style[data-plugin-css]'); if (style && sheets.includes(style.getAttribute('data-plugin-css'))) return true;
-            return Array.from(r.addedNodes).concat(Array.from(r.removedNodes)).some(function (el) { return el.nodeType === 1 && sheets.includes(el.getAttribute('data-plugin-css')); });
+            var style = node && node.closest && node.closest('style');
+            if (style && sheets.some(function (id) { return isSheetStyle(style,id); })) return true;
+            return Array.from(r.addedNodes).concat(Array.from(r.removedNodes)).some(styleInSubtree);
           });
           if (relevant) controllers.forEach(function (c) { c.start(); });
         });
-        headObserver.observe(document.head,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['data-plugin-css'],attributeOldValue:true});
+        headObserver.observe(document.head,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['data-plugin-css','data-plugin','data-path'],attributeOldValue:true});
         return function () { disposed = true; htmlObserver.disconnect(); headObserver.disconnect(); unwatchMenu(); unwatch(); controllers.clear(); };
       }, 'fan-de-hai: sidebar-rail');
 
       // An opening catalog starts at its newest rows, not the page's bottom.
       // Stop after one settled render; later updates must not fight navigation.
       ctx.effect(function () {
-        var sheet = '@deepseek-ai/dsh-client-ui-subagent/SubagentHeaderLineage.module.css';
+        var sheets = ['@deepseek-ai/dsh-client-ui-subagent/SubagentCatalog.module.css', '@deepseek-ai/dsh-client-ui-subagent/SubagentHeaderLineage.module.css'];
         return watchRoots('[role="tree"]', function (tree) {
           function bodyOf() {
-            var body = nativeClass(sheet,'menuBody'), menu = nativeClass(sheet,'menu');
-            if (!body || !menu) return null;
-            if (tree.classList.contains(body) && tree.parentElement && tree.parentElement.classList.contains(menu)) return tree;
-            var parent = tree.parentElement;
-            return parent && parent.classList.contains(body) && parent.parentElement && parent.parentElement.classList.contains(menu) ? parent : null;
+            for (var i = 0; i < sheets.length; i++) {
+              var body = nativeClass(sheets[i],'menuBody'), menu = nativeClass(sheets[i],'menu');
+              if (!body || !menu) continue;
+              if (tree.classList.contains(body) && tree.parentElement && tree.parentElement.classList.contains(menu)) return tree;
+              var parent = tree.parentElement;
+              if (parent && parent.classList.contains(body) && parent.parentElement && parent.parentElement.classList.contains(menu)) return parent;
+            }
+            return null;
           }
           var scroller = bodyOf();
           if (!scroller) return function () {};

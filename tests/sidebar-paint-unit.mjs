@@ -16,14 +16,27 @@ function output(css = nativeCss, { reduced = false, foreign = false, neighbours 
     sheets.set('@deepseek-ai/dsh-client-ui-settings-general/SettingsRoot.module.css', { textContent: '.Settings_navCell{}' });
     sheets.set('@deepseek-ai/dsh-client-ui-conversation/InputBar.module.css', { textContent: '.Input_card{}.Input_cardWorkspaceTrigger{}' });
   }
+  const moduleNodes = [];
+  for (const [id, value] of sheets) {
+    const start = id.charAt(0) === '@' ? id.indexOf('/') + 1 : 0, cut = id.indexOf('/', start);
+    if (cut < 0) continue;
+    const attrs = { 'data-plugin': id.slice(0, cut), 'data-path': 'src/client/' + id.slice(cut + 1) };
+    moduleNodes.push({ textContent: value.textContent, getAttribute(name) { return attrs[name] ?? null; } });
+  }
   const document = {
     createElement(tag) {
       assert.equal(tag, 'style');
       return { dataset: {}, textContent: '', setAttribute() {}, remove() { this.removed = true; } };
     },
+    querySelectorAll(selector) {
+      if (selector === 'style[data-plugin-css]') return [];
+      const id = /^style\[data-plugin="(.+)"\]$/.exec(selector);
+      assert.ok(id, 'only exact native module lookups');
+      return moduleNodes.filter(node => node.getAttribute('data-plugin') === id[1]);
+    },
     querySelector(selector) {
       const id = /^style\[data-plugin-css="([^"]+)"\]$/.exec(selector);
-      assert.ok(id, 'only exact native module lookups');
+      assert.ok(id, 'only exact legacy native module lookups');
       return sheets.get(id[1]) || null;
     },
     head: { append(node) { nodes.push(node); } }, documentElement: {},

@@ -4,7 +4,7 @@ window.runCatalogScrollRegression=async function(){
  const flush=async()=>{for(let i=0;i<16;i++)await Promise.resolve();await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);};
  const source=nativeSidebarStyles.find(s=>s.id.endsWith('/SubagentHeaderLineage.module.css'));
  const cls=key=>source.css.match(new RegExp('\\.([\\w-]+_'+key+')(?![\\w-])'))[1];
- const style=document.createElement('style');style.dataset.pluginCss=source.id;style.textContent=source.css;document.head.append(style);
+ const slash=source.id.indexOf('/',source.id.startsWith('@')?source.id.indexOf('/')+1:0);const style=document.createElement('style');style.dataset.plugin=source.id.slice(0,slash);style.dataset.path='src/client/'+source.id.slice(slash+1);style.textContent=source.css;document.head.append(style);
  const effects={};plugin.apply({effect(fn,name){effects[name]=fn;}});let dispose;const panels=[];
  const rows=tree=>{for(let i=0;i<36;i++){const node=document.createElement('div');node.className=cls('node');node.setAttribute('role','treeitem');node.innerHTML='<div class="'+cls('row')+'"><button class="'+cls('clickarea')+'"><span class="'+cls('label')+'">Child '+i+'</span></button></div>';tree.append(node);}};
  const make=(populate=true)=>{const panel=document.createElement('div');panel.className=cls('menu');panel.style.cssText='position:fixed;left:16px;top:48px;width:300px;height:160px';const tree=document.createElement('div');tree.className=cls('menuBody');tree.setAttribute('role','tree');tree.setAttribute('aria-label','localized catalog label');panel.append(tree);if(populate)rows(tree);panels.push(panel);return{panel,tree};};

@@ -30,6 +30,10 @@ check(() => {
   assert.ok(reading.every((tone, i) => !i || tone !== reading[i - 1]));
   assert.deepEqual([...proseTones(text + '，继续追加。')].slice(0, text.length), tones);
 });
+check(() => {
+  const tones = [...proseTones('第一段\n第二段')];
+  assert.notEqual(tones[0], tones[4]);
+});
 function element(name, children, parents = []) {
   return { nodeType:1, matches: sel => sel.split(',').includes(name),
     closest: sel => [name,...parents].some(tag => sel.split(',').includes(tag)), firstChild: children[0] || null };
@@ -42,6 +46,8 @@ check(() => {
   const ranges = proseRanges(root);
   assert.equal(coverage(ranges[1]), '（最低℃，请）');
   assert.equal(coverage(ranges[2]), '10');
+  assert.match(coverage(ranges[3]), /天气/);
+  assert.doesNotMatch(coverage(ranges[3]), /10℃/);
 });
 check(() => {
   const root = element('p', children(leaf('最初，'), element('code', children(leaf('900（未染色）'))), element('math', children(leaf('88'))), element('em', children(leaf('已经是强调'))), leaf('仍有其他文字。')));
@@ -54,14 +60,16 @@ check(() => assert.equal(proseRanges(element('p', children(leaf('0123456789'.rep
 check(() => {
   const stop = installProsePaint();
   const css = style.textContent;
-  const shades = name => [...css.matchAll(new RegExp(`(:where\\(body:not\\(\\[data-ds-dark-theme\\]\\)\\) )?::highlight\\(fanframe-prose-${name}\\)\\{color:color-mix\\(in srgb,var\\(--dsw-alias-label-primary,CanvasText\\) (\\d+)%`, 'g'))];
-  assert.deepEqual(shades('soft').map(m => Number(m[2])), [72, 67]);
-  assert.deepEqual(shades('mid').map(m => Number(m[2])), [86, 84]);
+  const shades = name => [...css.matchAll(new RegExp(`(:where\\(body:not\\(\\[data-ds-dark-theme\\]\\)\\) )?::highlight\\(fanframe-prose-${name}\\)\\{color:color-mix\\(in oklab,var\\(--dsw-alias-label-primary,CanvasText\\) (\\d+)%`, 'g'))];
+  assert.deepEqual(shades('soft').map(m => [Boolean(m[1]), Number(m[2])]), [[false, 60], [true, 60]]);
+  assert.deepEqual(shades('mid').map(m => [Boolean(m[1]), Number(m[2])]), [[false, 80], [true, 76]]);
   for (const name of ['soft', 'mid']) {
     assert.equal(shades(name)[0][1], undefined);
     assert.equal(shades(name)[1][1], ':where(body:not([data-ds-dark-theme])) ');
   }
-  assert.match(css, /@media\(forced-colors:active\).*color:CanvasText/);
+  assert.match(css, /::highlight\(fanframe-prose-bright\)\{color:var\(--dsw-alias-label-primary,CanvasText\)\}/);
+  assert.match(css, /:where\(body:not\(\[data-ds-dark-theme\]\)\) ::highlight\(fanframe-prose-bright\)\{color:var\(--dsw-alias-label-primary,CanvasText\)\}/);
+  assert.match(css, /@media\(forced-colors:active\)\{::highlight\(fanframe-prose-bright\),::highlight\(fanframe-prose-soft\),::highlight\(fanframe-prose-mid\)\{color:CanvasText\}\}/);
   stop();
   assert.equal(registry.size, 0);
 });

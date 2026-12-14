@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.11.3 — 2026-12-14
+
+- Aligned the expanded sidebar rail icons with the native toggle and More button by moving DSH 0.3's `panelTrailing` out of the icon's flex flow, matching the native collapsed-rail badge placement.
+
+## 1.11.2 — 2026-12-14
+
+- Fixed DSH 0.3 client compatibility after styles moved to `style[data-plugin][data-path]`, including the sidebar rail, hover feedback, motion ownership, popup surfaces, and subagent catalog adapters.
+- Migrated FanFrame Paseo's OKLab equal-step three-tier prose coloring and range/scheduling parity.
+
 ## 1.11.1 — 2026-11-21
 
 - Render raster images accidentally written as `dsh-media` in place when their exact paths match deliveries in the same session. Undelivered files are not read. Native Markdown images remain unchanged.

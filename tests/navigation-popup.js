@@ -3,7 +3,7 @@ window.runNavigationPopupRegression=async function(){
  const results=[],check=(name,pass,actual)=>results.push({name,pass:!!pass,actual});
  const flush=async()=>{for(let i=0;i<28;i++)await Promise.resolve();};
  const effects={};plugin.apply({effect(fn,name){effects[name]=fn;}});
- const sheets=nativeSidebarStyles.map(s=>{const el=document.createElement('style');el.dataset.pluginCss=s.id;el.textContent=s.css;document.head.append(el);return el;});
+ const sheets=nativeSidebarStyles.map(s=>{const el=document.createElement('style'),slash=s.id.indexOf('/',s.id.startsWith('@')?s.id.indexOf('/')+1:0);el.dataset.plugin=s.id.slice(0,slash);el.dataset.path='src/client/'+s.id.slice(slash+1);el.textContent=s.css;document.head.append(el);return el;});
  const cls=(file,key)=>{const s=nativeSidebarStyles.find(s=>s.id.endsWith('/'+file));const m=s.css.match(new RegExp('\\.([\\w-]+_'+key+')(?![\\w-])'));if(!m)throw Error(file+':'+key);return m[1];};
  const attr='data-fan-footer-panel',ghost='[data-fan-footer-ghost]',nodes=[];
  const finish=async el=>{el.getAnimations().forEach(a=>a.finish());await flush();};

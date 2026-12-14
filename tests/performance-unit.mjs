@@ -218,6 +218,8 @@ check('every changed source field replaces its snapshot but not unchanged peers'
     (inputs) => { inputs[0].disabled = true; },
     (inputs) => { inputs[0].media.mediaText = 'print'; },
     (inputs, attrs) => { attrs['data-plugin-css'] = 'changed'; },
+    (inputs, attrs) => { attrs['data-plugin'] = 'changed'; },
+    (inputs, attrs) => { attrs['data-path'] = 'src/client/changed.css'; },
     (inputs, attrs) => { attrs.href = '/changed.css'; },
     (inputs) => { inputs[0].ownerNode = styleInput().ownerNode; },
     (inputs) => { inputs[0] = { ...inputs[0] }; },
@@ -252,7 +254,7 @@ check('stable snapshots still read CSSOM metadata on every collection', () => {
   const owned = new WeakSet();
   let previous = null;
   for (let i = 0; i < 3; i++) previous = snapshotMotionSources([input], owned, previous);
-  assert.equal(disabledReads, 3); assert.equal(mediaReads, 3); assert.equal(attributeReads, 6);
+  assert.equal(disabledReads, 3); assert.equal(mediaReads, 3); assert.equal(attributeReads, 12);
 });
 check('native owner disconnection/moves invalidate discovery but connected final reinsertion does not', () => {
   const menu = graphNode('menu'), container = graphNode('panel', menu), trigger = graphNode('trigger'), anchor = graphNode('anchor', trigger);

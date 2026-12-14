@@ -1,6 +1,6 @@
 {
   "name": "fanframe",
-  "version": "1.11.1",
+  "version": "1.11.3",
   "description": "FanFrame (繁界, “Fanxing’s realm”) lightly polishes the DeepSeek Harness Desktop UI for a more comfortable everyday experience.",
   "type": "module",
   "main": "./lib/index.js",
